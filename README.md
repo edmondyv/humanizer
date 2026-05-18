@@ -1,26 +1,25 @@
 # humanizer
 
-Claude Code skill that removes AI-writing signals from text. **Near 1:1 fork of [blader/humanizer](https://github.com/blader/humanizer) v2.5.1**, with targeted calibrations for **non-native English speakers**.
+Claude Code skill that removes AI-writing signals from text. Strictly grounded in two source prompts:
 
-## Why the fork
+- **[blader/humanizer](https://github.com/blader/humanizer) v2.5.1** — 29 rules from Wikipedia's "Signs of AI writing"
+- **Edmond's academic / business-prose humanizer prompt** — hard rules, voice samples, sentence-rhythm targets, citation discipline, number specificity, escalation checklist
 
-Non-native English speakers (French, German, Spanish, Italian, Dutch, etc.) write differently from natives. Their keyboards do not type em-dashes by default. They do not type curly quotes by default. They rarely reach for fluent-English idioms like "at the end of the day" or "kick the can down the road". They default to sentence case in headings.
+Nothing has been invented on top of those two sources.
 
-So when an LLM produces these things inside a non-native writer's text, the AI tell is **doubly strong**: the pattern is rare for any human, and even rarer for a non-native one. This fork elevates those patterns to **hard rules** rather than soft preferences.
+## What the skill does at runtime
 
-## Differences from blader/humanizer v2.5.1
+1. **Step 0 — asks for a detection target** (`AskUserQuestion`): Under 50% (Standard) / Under 25% (Strict) / Under 10% (Very strict) / 0% (Not advised). The target determines how many iterations to spend per flagged sentence. Lower targets = more time per sentence, not more eccentric writing.
 
-Everything from blader's v2.5.1 is preserved verbatim (29 rules, the personality section, voice calibration, the full example). The fork adds:
+2. **Step 1 — detects or asks the writing purpose**: academic / enterprise / email / casual / technical / marketing / social. Academic triggers the Academic Overlay (Edmond's full academic preset).
 
-1. **Interactive AI-detection target prompt at the start.** The skill asks the user (via `AskUserQuestion`) what detection score to target: Under 50% (Standard), Under 25% (Strict), Under 10% (Aggressive), or 0% (not recommended, with an explanation of why). Aggressiveness adjusts per target — strict runs the final anti-AI pass twice and forces opening-sentence diversity; aggressive adds human-noticeable detail per paragraph; 0% warns about overcorrection tells before applying.
-2. **Non-native English calibration section** near the top — explains the elevated enforcement.
-3. **Rule 14 (em / en dash overuse)** marked HARD RULE for non-native writers.
-4. **Rule 17 (title case in headings)** marked HARD RULE for non-native writers.
-5. **Rule 19 (curly quotation marks)** marked HARD RULE for non-native writers.
-6. **New rule 30: Native-only idioms** — flags "at the end of the day", "the elephant in the room", "low-hanging fruit", "moving the needle", etc.
-7. **New rule 31: Mixed-contraction patterns** — non-natives and LLMs both produce "it is" + "you're" + "I am" in the same paragraph; pick a register and hold it.
+3. **Step 2 — non-native English calibration**: em-dashes, curly quotes, and title-case headings are elevated to hard rules because non-native keyboards don't type them by default, making them doubly strong AI tells when they appear.
 
-Nothing has been removed. Nothing has been restructured.
+4. **Step 3 — sentence-level iteration**: if the user pastes a detector report (ZeroGPT, GPTZero, Turnitin AI, Originality.ai, etc.) along with the text, the skill rewrites **only the flagged sentences** and iterates each one until it stops looking AI. The number of attempts per sentence scales with the target chosen in Step 0.
+
+5. **Step 4 — universal rules**: all 29 blader rules apply, plus the Academic Overlay if the purpose is academic.
+
+6. **Step 5 — final anti-AI pass**: "What makes the below so obviously AI generated?" → answer → "Now make it not obviously AI generated." Repeated 1× / 2× / 3× per target.
 
 ## Install
 
@@ -44,9 +43,32 @@ Restart Claude Code. The skill auto-registers.
 /humanizer
 ```
 
-Paste the text, get a humanized rewrite. Same output format as blader/humanizer: draft rewrite, audit ("what makes this still AI"), final rewrite, summary of changes.
+Paste the text. The skill asks for target + purpose, then rewrites.
+
+### With detector output
+
+If your text has been scored by an AI detector, paste the report alongside. The skill will pick out the flagged sentences and rewrite each one iteratively until it stops scoring AI.
+
+```
+Humanize this. ZeroGPT flagged these sentences as AI:
+1. "The pivotal moment came when..."
+2. "This serves as a testament to..."
+...
+```
+
+### Explicit target / purpose
+
+Bypass the questions by specifying in the prompt:
+
+```
+Humanize this to under 25% for an academic paper.
+Humanize this for a LinkedIn post.
+Humanize this email.
+```
 
 ### Voice calibration
+
+Provide a sample of your own writing:
 
 ```
 Humanize this text. Here's a sample of my writing for voice matching: [paste sample]
@@ -55,14 +77,14 @@ Humanize this text. Here's a sample of my writing for voice matching: [paste sam
 Or:
 
 ```
-Humanize this text. Use my writing style from /path/to/my-old-essay.md as a reference.
+Humanize this text. Use my writing style from /path/to/old-essay.md as a reference.
 ```
 
 ## Attribution
 
 - **blader/humanizer** v2.5.1 — MIT — https://github.com/blader/humanizer
 - Wikipedia "Signs of AI writing" — CC BY-SA 3.0 — https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
-- Non-native English calibration, rules 30 and 31 — Edmond Yvanovich, 2026
+- Academic Overlay, non-native English calibration, detection-target prompt, purpose detection, sentence-level iteration — Edmond Yvanovich, 2026
 
 ## License
 
