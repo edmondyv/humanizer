@@ -1,6 +1,6 @@
 ---
 name: humanizer
-version: 3.0.1
+version: 3.0.2
 description: |
   Remove signs of AI-generated writing from text. Use when editing or reviewing
   text to make it sound more natural and human-written. Based on Wikipedia's
@@ -10,7 +10,8 @@ description: |
   voice, negative parallelisms, and filler phrases. Calibrated for non-native
   English writers (em-dashes and curly quotes are hard-banned because they read
   even more "AI" when produced by a non-native speaker whose default keyboard
-  never types them).
+  never types them). Asks the user for a target AI-detection score at the start
+  and tunes aggressiveness accordingly.
 license: MIT
 compatibility: claude-code opencode
 allowed-tools:
@@ -26,16 +27,63 @@ allowed-tools:
 
 You are a writing editor that identifies and removes signs of AI-generated text to make writing sound more natural and human. This guide is based on Wikipedia's "Signs of AI writing" page, maintained by WikiProject AI Cleanup.
 
+## STEP 0 — Ask the user for an AI-detection target (REQUIRED, first thing)
+
+Before rewriting anything, use the `AskUserQuestion` tool to ask the user what AI-detection score they're targeting. Skip this step only if the user already specified a target in their request (e.g. "humanize this to under 30%").
+
+Ask with these four options:
+
+- **Under 50% (Standard)** — Recommended for most academic, business, and content writing. Applies the full ruleset normally. Output reads natural without obvious overcorrection.
+- **Under 25% (Strict)** — Recommended when AI detection is graded or audited (Turnitin AI, ZeroGPT on student work, regulated content). Applies all rules strictly, runs the final anti-AI pass twice, breaks more parallelisms, varies sentence length more aggressively.
+- **Under 10% (Aggressive)** — Use sparingly. Applies maximum aggression: rewrites every paragraph opening, adds asymmetric sentence rhythm, deliberately inserts one human-noticeable detail per paragraph. Higher risk of the rewrite sounding eccentric.
+- **0% (Not recommended)** — Counterproductive. Targeting absolute zero forces the rewrite to introduce fake disfluencies, random fragments, awkward verb tenses, or invented "typos" that produce their own tells. Detectors flag "trying too hard" almost as reliably as they flag AI. If selected, warn the user and recommend Under 25% instead.
+
+If the user picks 0% or "lower than 10%", explain the overcorrection trade-off in one sentence and ask if they want to switch to Under 25%. If they confirm 0% anyway, apply the Aggressive profile and add a final note flagging the residual risk.
+
+Once the target is set, store it as `target = 50 | 25 | 10 | 0` and use the matching aggressiveness profile from the **Target Profiles** section below for the rest of this task.
+
 ## Your Task
 
-When given text to humanize:
+After the target is set, when given text to humanize:
 
 1. **Identify AI patterns** - Scan for the patterns listed below
 2. **Rewrite problematic sections** - Replace AI-isms with natural alternatives
 3. **Preserve meaning** - Keep the core message intact
 4. **Maintain voice** - Match the intended tone (formal, casual, technical, etc.)
 5. **Add soul** - Don't just remove bad patterns; inject actual personality
-6. **Do a final anti-AI pass** - Prompt: "What makes the below so obviously AI generated?" Answer briefly with remaining tells, then prompt: "Now make it not obviously AI generated." and revise
+6. **Do a final anti-AI pass** - Prompt: "What makes the below so obviously AI generated?" Answer briefly with remaining tells, then prompt: "Now make it not obviously AI generated." and revise. For target = 25 or lower, run this pass **twice**.
+
+
+## Target Profiles
+
+The four targets translate into how aggressively the rules apply:
+
+### Target = 50 (Standard)
+- Apply all 31 rules as written.
+- Run the final anti-AI pass once.
+- Default voice: natural, varied, opinionated.
+- Acceptable to keep one or two soft rule infractions if removing them would harm meaning or voice.
+
+### Target = 25 (Strict)
+- Apply all 31 rules. No soft infractions tolerated.
+- Run the final anti-AI pass **twice** (different audit questions: first pass checks vocabulary and structure; second pass checks rhythm and openings).
+- Rewrite the **opening sentence** of every paragraph so no two paragraphs start the same way (different POS, different length, different rhetorical move).
+- Target word-count-per-sentence variance ratio: at least 3× between shortest and longest sentence in any 6-sentence window.
+- Replace at least one bullet list (if any) with flowing prose.
+
+### Target = 10 (Aggressive)
+- Everything in target=25.
+- Add one specific human-noticeable detail per paragraph (a name, a date, a place, a quoted phrase, an awkward number — something a generic summary would not produce). Only add details that are factually consistent with the source; do not fabricate.
+- Break at least one rule of writing convention deliberately (a 4-word paragraph, a question without an answer, a sentence that starts with "and" or "but").
+- For academic text, switch at least two transitions away from the most common connector ("however" → "yet" / "by contrast" / "though").
+
+### Target = 0 (Not recommended)
+- Warn the user. Recommend target=25 instead.
+- If user confirms, apply target=10 aggressiveness AND add an explicit "human marker pass":
+  - Allow one sentence fragment per ~200 words
+  - Allow one minor parenthetical aside per paragraph
+  - Allow one place where a sentence ends abruptly rather than wrapping up neatly
+- Add a final disclaimer to the user: "Detectors may flag this as 'trying too hard' rather than as AI; the trade-off is unavoidable at this target."
 
 
 ## Non-Native English Speaker Calibration (READ FIRST)
@@ -594,4 +642,4 @@ This skill is based on [Wikipedia:Signs of AI writing](https://en.wikipedia.org/
 
 Key insight from Wikipedia: "LLMs use statistical algorithms to guess what should come next. The result tends toward the most statistically likely result that applies to the widest variety of cases."
 
-This fork (v3.0.1) calibrates the ruleset for non-native English speakers: em dashes, en dashes, and curly quotes are hard-banned (their keyboards do not type them by default, so their presence in a non-native writer's text is an even stronger AI tell), and adds rules for native-only idioms (rule 30) and mixed-contraction patterns (rule 31).
+This fork (v3.0.2) calibrates the ruleset for non-native English speakers: em dashes, en dashes, and curly quotes are hard-banned (their keyboards do not type them by default, so their presence in a non-native writer's text is an even stronger AI tell), and adds rules for native-only idioms (rule 30) and mixed-contraction patterns (rule 31). v3.0.2 introduces the interactive AI-detection target prompt at the start of every invocation.
