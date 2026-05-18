@@ -1,15 +1,17 @@
 ---
 name: humanizer
-version: 3.1.0
+version: 3.1.1
 description: |
   Remove signs of AI-generated writing from text. Use when editing or reviewing
   text to make it sound more natural and human-written. Based on Wikipedia's
   comprehensive "Signs of AI writing" guide (blader/humanizer v2.5.1) and on
   Edmond's academic / business-prose preset. Asks the user at the start for a
   target AI-detection score and detects the writing purpose (academic,
-  enterprise, email, casual, technical, marketing, social). Works
-  sentence by sentence when the user pastes detector output: only the flagged
-  sentences are rewritten, and each is iterated until it stops looking AI.
+  enterprise, email, casual, technical, marketing, social). For academic mode,
+  asks whether the text needs inline citations and which format (APA / MLA /
+  Chicago / numeric); never fabricates sources. Works sentence by sentence
+  when the user pastes detector output: only the flagged sentences are
+  rewritten, and each is iterated until it stops looking AI.
 license: MIT
 compatibility: claude-code opencode
 allowed-tools:
@@ -57,6 +59,33 @@ Classify the text into one of seven purposes. If the user said it ("humanize for
 For **academic**, also apply the **Academic Overlay** (see end of file), which draws directly from Edmond's prompt: citation discipline, number specificity, French-influenced cadence option, the section-11 checklist, the section-12 escalation if detection still flags.
 
 For all other purposes, the universal rules below are sufficient.
+
+## STEP 1.5 — Academic mode only: ask about citations (REQUIRED)
+
+If the purpose is `academic`, use `AskUserQuestion` to ask **two** questions before rewriting. Skip if the user already specified in the prompt (e.g. "humanize this with APA citations, sources are in the file").
+
+**Question 1 — does the text need inline citations?**
+
+- **Yes, the text needs citations** — claims that make assertions about studies, statistics, dates, named institutions, or third-party positions must carry a citation.
+- **No, this is unsourced prose** — opinion essay, reflection, position paper, or first-person analysis where claims are the author's own.
+- **Already cited, preserve as-is** — the source text already has citations; preserve them exactly.
+
+**Question 2 — if yes, which citation format?**
+
+- **APA, (Author, Year)** — recommended default for most academic contexts. Example: `(Krall, 2022)` or `(IEA, 2024)`.
+- **APA, (Author, Year, p. X)** — when page numbers are expected (humanities, direct quotation).
+- **MLA, (Author Page)** — example: `(Krall 84)`.
+- **Chicago footnotes** — superscript number in text, full reference in a footnote.
+- **Numeric footnotes `[12]`** — engineering and science journal style.
+- **Other** — user specifies.
+
+Then ask whether the user has a source list. Three states:
+
+1. **User pastes sources** — use only those sources. Match each claim to a real, named source. If a claim has no match, drop or soften the claim; do not invent a citation.
+2. **User says "use what's already in the text"** — preserve the citations present in the source text. Do not add new ones.
+3. **User has no sources** — for every claim that would need a citation in the chosen format, insert a placeholder `[SOURCE NEEDED]` immediately after the clause. Do not fabricate citations. Do not invent author names, years, journals, or URLs. This is non-negotiable; an invented citation is academic misconduct, and detection tools and graders catch them.
+
+Store the choice as `citation_mode = none | preserve | apa | apa_page | mla | chicago | numeric | other`. Apply consistently throughout the rewrite.
 
 ## STEP 2 — Non-native English calibration
 
@@ -590,17 +619,21 @@ Avoid: "Additionally" at sentence-start; "Indeed" as a sentence-starter; "In con
 
 ### Citation discipline
 
-Drop these vague-attribution patterns and replace with named-dated-hedged citations:
+Apply the format chosen in Step 1.5 (`citation_mode`). If `citation_mode = none`, skip this section. If the user provided sources, use only those. If the user did not, mark claims that would need a citation with `[SOURCE NEEDED]` rather than inventing one.
 
-| Drop | Replace with |
+Drop these vague-attribution patterns and replace with named-dated citations in the chosen format (default APA: Author, Year):
+
+| Drop | Replace with (APA default) |
 |---|---|
-| "Experts believe…" | "according to the IEA's Energy and AI report (April 2025)" |
-| "Industry observers note…" | "the 2022 finding of Krall, Macfarlane and Ewing in PNAS" |
-| "Several sources indicate…" | "per the Cour des Comptes 2025 audit" |
-| "Research has shown…" | the specific study, year, journal |
+| "Experts believe…" | "(IEA, 2025)" or "the IEA's 2025 Energy and AI report" |
+| "Industry observers note…" | "(Krall, Macfarlane & Ewing, 2022)" |
+| "Several sources indicate…" | "(Cour des Comptes, 2025)" |
+| "Research has shown…" | the specific (Author, Year) |
 | "It is widely accepted that…" | drop or name the source |
 
-If the source is real, name it. If it is not, drop the claim. Inline numeric references `[12]` go at the end of the relevant clause, not the end of the paragraph.
+**Hard rule.** If the source is real and in the user's source list, name it. If it is not in the source list, mark `[SOURCE NEEDED]` after the claim or drop the claim. **Never fabricate a citation** (name, year, journal, URL, DOI). Fabricated citations are academic misconduct and detectors catch them.
+
+Inline numeric references `[12]` go at the end of the relevant clause, not the end of the paragraph.
 
 ### Number specificity
 
@@ -670,10 +703,11 @@ This skill merges:
 - **[blader/humanizer](https://github.com/blader/humanizer) v2.5.1** — MIT — universal rules 1-29 verbatim, plus Personality and Soul, Voice Calibration, and the example.
 - **Edmond's academic / business-prose humanizer prompt** — Academic Overlay (hard rules, voice samples, sentence rhythm targets, citation discipline, number specificity, final anti-AI pass checklist, section-12 escalation, silent-rewrite output contract).
 
-v3.1.0 changes from blader v2.5.1:
+v3.1.1 changes from blader v2.5.1:
 
 - STEP 0 asks the user for a detection target (50 / 25 / 10 / 0). Framed as iteration cost (time per sentence), not eccentricity.
 - STEP 1 detects or asks the writing purpose (academic / enterprise / email / casual / technical / marketing / social). Academic triggers the Academic Overlay.
+- STEP 1.5 (academic only, new in v3.1.1) asks whether the text needs inline citations and which format (APA default). Sources come only from the user; missing citations are marked `[SOURCE NEEDED]`, never fabricated.
 - STEP 2 applies non-native English calibration to rules 14, 17, 19.
 - STEP 3 runs the rewrite sentence by sentence when the user pasted detector output; only flagged sentences are rewritten, each iterated until it stops scoring AI (per `target`).
 
